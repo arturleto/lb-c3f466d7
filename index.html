@@ -89,7 +89,7 @@ main{display:flex;flex-direction:column;gap:18px;padding:14px max(3vw,12px) 40px
 .fr{display:inline-block;background:#1f8a5b;color:#fff;border-radius:999px;padding:1px 9px;font-weight:600;margin-right:4px}
 </style></head><body>
 <header><h1>База бизнесов для писем</h1>
-<p class="sub">Самые подходящие сверху. Балл до 100 показывает, насколько бизнес нам подходит: нестандартная ниша, много клиентов (отзывы), нет видео на сайте, есть почта, WhatsApp и Instagram, есть за что зацепиться в письме. Как он сложился, видно справа в карточке. Нажми на фото, оно откроется крупно. Отметки хранятся в этом браузере.</p>
+<p class="sub">Самые подходящие сверху. Балл до 100 показывает, насколько бизнес нам подходит: нестандартная ниша, много клиентов (отзывы), нет видео на сайте, есть почта, WhatsApp и Instagram, есть за что зацепиться в письме. Как он сложился, видно справа в карточке. Нажми на фото, оно откроется крупно. Отметки сохраняются на сервере и видны на всех устройствах (по ссылке с ключом).</p>
 <div class="stat" id="stat"></div></header>
 <details class="tpl"><summary>Тексты для кнопок (правь перед отправкой, {name} заменится на название)</summary>
 <div class="tplg">
@@ -138,7 +138,12 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const $=id=>document.getElementById(id);
 const fill=(t,x)=>t.split('{name}').join(x.n);
 const toast=m=>{const e=$('toast');e.textContent=m;e.classList.add('v');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('v'),1800)};
-const save=()=>ls.set('zb_mark',M);
+const dirtyM=new Set();let pushT=0;
+const save=id=>{ls.set('zb_mark',M);if(id)dirtyM.add(id);pushM()};
+function mergeM(srv){let ch=false;for(const[id,v]of Object.entries(srv)){const l=M[id];if(!l||(l.t||0)<v.t){M[id]=v;ch=true}}for(const[id,l]of Object.entries(M)){if(!srv[id]||(l.t||0)>srv[id].t)dirtyM.add(id)}ls.set('zb_mark',M);return ch}
+function pushM(){clearTimeout(pushT);pushT=setTimeout(async()=>{if(!KEY||!dirtyM.size)return;const items={};for(const id of [...dirtyM].slice(0,500))items[id]=M[id];for(const id in items)dirtyM.delete(id);
+ try{const r=await fetch(API+'marks',{method:'POST',headers:{'X-Key':KEY,'Content-Type':'application/json'},body:JSON.stringify({items})});if(!r.ok)throw 0;mergeM(await r.json());if(dirtyM.size)pushM()}catch(e){for(const id in items)dirtyM.add(id)}},400)}
+async function loadM(){if(!KEY)return;try{const r=await fetch(API+'marks',{headers:{'X-Key':KEY}});if(!r.ok)return;const ch=mergeM(await r.json());if(dirtyM.size)pushM();if(ch&&!$('md').classList.contains('v'))render()}catch(e){}}
 const mk=id=>M[id]||(M[id]={});
 const countries=[...new Set(D.map(x=>x.co))].sort((a,b)=>D.filter(x=>x.co==b).length-D.filter(x=>x.co==a).length);
 const API='https://svezhiy-vzdoh.ru/studio-api/pisma/';
@@ -206,8 +211,8 @@ $('stat').addEventListener('click',e=>{if(e.target.id!='cp')return;const rows=D.
 $('list').addEventListener('click',e=>{const c=e.target.closest('.c');if(!c)return;const x=D.find(z=>z.id==c.dataset.id);
  if(e.target.closest('.lb2')){openMd(x);return}
  const im=e.target.closest('.ph img');if(im){lbo(x,+im.dataset.i);return}
- const b=e.target.closest('[data-m]');if(b){const m=mk(x.id),k=b.dataset.m;if(k=='sent')m.sent=!m.sent;else m.m=m.m==k?'':k;m.t=Date.now();save();c.outerHTML=card(x);stat();return}
- const a=e.target.closest('a[data-ch]');if(a){const m=mk(x.id);m.ch=m.ch||{};m.ch[a.dataset.ch]=Date.now();save();a.classList.add('done');
+ const b=e.target.closest('[data-m]');if(b){const m=mk(x.id),k=b.dataset.m;if(k=='sent')m.sent=!m.sent;else m.m=m.m==k?'':k;m.t=Date.now();save(x.id);c.outerHTML=card(x);stat();return}
+ const a=e.target.closest('a[data-ch]');if(a){const m=mk(x.id);m.ch=m.ch||{};m.ch[a.dataset.ch]=Date.now();m.t=Date.now();save(x.id);a.classList.add('done');
   if(a.dataset.ch=='ig'){navigator.clipboard.writeText(fill(T.wa,x)).then(()=>toast('Текст скопирован, вставь в директ'),()=>toast('Открываю Instagram'))}}});
 let qt;$('q').addEventListener('input',e=>{clearTimeout(qt);qt=setTimeout(()=>{st.q=e.target.value.trim();st.lim=20;render()},200)});
 $('sort').addEventListener('change',e=>{st.sort=e.target.value;render()});
@@ -221,6 +226,6 @@ function lbo(x,i){LB.x=x;LB.i=i;lbs();$('lb').classList.add('v')}
 const lbm=d=>{if(!LB.x)return;LB.i=(LB.i+d+LB.x.p.length)%LB.x.p.length;lbs()};
 $('lb').addEventListener('click',e=>{if(e.target.closest('.l'))lbm(-1);else if(e.target.closest('.r'))lbm(1);else $('lb').classList.remove('v')});
 document.addEventListener('keydown',e=>{if(!$('lb').classList.contains('v'))return;if(e.key=='Escape')$('lb').classList.remove('v');if(e.key=='ArrowRight')lbm(1);if(e.key=='ArrowLeft')lbm(-1)});
-render();loadPS();setInterval(loadPS,60000);
+render();loadPS();loadM();setInterval(()=>{loadPS();loadM()},60000);document.addEventListener('visibilitychange',()=>{if(!document.hidden){loadPS();loadM()}});
 }
 </script></body></html>
